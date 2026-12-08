@@ -1,0 +1,69 @@
+import { useEffect, useState } from 'react';
+import { supabase, errorText } from '../lib/supabase.js';
+import { TopBar, ErrorNote } from '../components/ui.jsx';
+
+export default function Profile({ session }) {
+  const me = session.user.id;
+  const [name, setName] = useState('');
+  const [handle, setHandle] = useState('');
+  const [password, setPassword] = useState('');
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    supabase.from('profiles').select('full_name, pay_handle').eq('id', me).maybeSingle().then(({ data, error }) => {
+      if (error) setError(errorText(error));
+      else if (data) { setName(data.full_name || ''); setHandle(data.pay_handle || ''); }
+    });
+  }, [me]);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true); setError(''); setMsg('');
+    const { error } = await supabase.from('profiles')
+      .update({ full_name: name.trim(), pay_handle: handle.trim() || null }).eq('id', me);
+    setBusy(false);
+    if (error) setError(errorText(error)); else setMsg('Saved.');
+  }
+
+  async function changePassword(e) {
+    e.preventDefault();
+    setBusy(true); setError(''); setMsg('');
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    if (error) setError(errorText(error)); else { setPassword(''); setMsg('Password updated.'); }
+  }
+
+  return (
+    <div className="page">
+      <TopBar back="/" title="Your profile" sub={session.user.email} />
+      <ErrorNote text={error} />
+      {msg ? <div className="info" role="status">{msg}</div> : null}
+      <form className="card pad stack" onSubmit={save}>
+        <label className="field">
+          <span>Your name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
+        </label>
+        <label className="field">
+          <span>How members pay you</span>
+          <input value={handle} onChange={(e) => setHandle(e.target.value)} maxLength={120}
+            placeholder="e.g. Zelle: 325-555-0100 or Cash App: $yourname" />
+        </label>
+        <div className="muted small">Members of your circles see this when it's your turn to receive.</div>
+        <button className="btn primary" disabled={busy}>Save</button>
+      </form>
+
+      <form className="card pad stack section" onSubmit={changePassword}>
+        <label className="field">
+          <span>New password</span>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            minLength={6} required autoComplete="new-password" />
+        </label>
+        <button className="btn outline" disabled={busy}>Change password</button>
+      </form>
+
+      <button className="btn outline section" onClick={() => supabase.auth.signOut()}>Sign out</button>
+    </div>
+  );
+}
