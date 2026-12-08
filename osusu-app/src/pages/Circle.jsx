@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase, errorText, loadCircle } from '../lib/supabase.js';
-import { currentRound, dueDate, formatDate, money, memberStatus, FREQ_LABEL } from '../lib/rounds.js';
+import {
+  currentRound, dueDate, formatDate, money, memberStatus, memberIds, paymentFor, withLate, FREQ_LABEL, todayISO,
+} from '../lib/rounds.js';
 import { TopBar, Avatar, StatusChip, ErrorNote, waLink } from '../components/ui.jsx';
+import CircleForm from '../components/CircleForm.jsx';
 
 export function useCircle(id) {
   const [data, setData] = useState(undefined);
@@ -14,11 +17,12 @@ export function useCircle(id) {
 
   useEffect(() => {
     reload();
-    // Live updates when anyone reports or confirms a payment, or joins.
-    const ch = supabase.channel(`circle-${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments', filter: `circle_id=eq.${id}` }, reload)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'circle_members', filter: `circle_id=eq.${id}` }, reload)
-      .subscribe();
+    // Live updates when anyone pays, joins, adds a note or confirms a payout.
+    const ch = supabase.channel(`circle-${id}`);
+    for (const table of ['payments', 'circle_members', 'round_notes', 'payouts']) {
+      ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: `circle_id=eq.${id}` }, reload);
+    }
+    ch.subscribe();
     const onFocus = () => reload();
     window.addEventListener('focus', onFocus);
     return () => { supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); };
@@ -29,11 +33,21 @@ export function useCircle(id) {
 
 export default function Circle({ session }) {
   const { id } = useParams();
+  const navigate = useNavigate();
   const me = session.user.id;
   const { data, error, reload } = useCircle(id);
   const [viewRound, setViewRound] = useState(null);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [replacements, setReplacements] = useState([]);
+
+  const isOrganizer = data?.circle?.organizer_id === me;
+  const loadReplacements = useCallback(async () => {
+    const { data: rows } = await supabase.rpc('open_replacements', { p_circle: id });
+    setReplacements(rows || []);
+  }, [id]);
+  useEffect(() => { if (isOrganizer) loadReplacements(); }, [isOrganizer, loadReplacements]);
 
   if (data === undefined) return <div className="page">{error ? <ErrorNote text={error} /> : <div className="muted">Loading…</div>}</div>;
   if (data === null) {
@@ -45,16 +59,22 @@ export default function Circle({ session }) {
     );
   }
 
-  const { circle, members, payments } = data;
-  const isOrganizer = circle.organizer_id === me;
+  const { circle, members, payments, notes, payouts } = data;
   const meRow = members.find((m) => m.user_id === me);
+  const origin = window.location.origin;
 
-  async function act(fn) {
+  async function act(fn, after) {
     setBusy(true); setActionError('');
     const { error } = await fn();
     setBusy(false);
-    if (error) setActionError(errorText(error));
-    else reload();
+    if (error) { setActionError(errorText(error)); return false; }
+    if (after) after(); else reload();
+    return true;
+  }
+
+  async function deleteCircle() {
+    if (!window.confirm(`Delete "${circle.name}"? This can't be undone.`)) return;
+    await act(() => supabase.rpc('delete_circle', { p_circle: id }), () => navigate('/', { replace: true }));
   }
 
   const header = (
@@ -62,9 +82,28 @@ export default function Circle({ session }) {
       sub={`${money(circle.amount)} ${FREQ_LABEL[circle.frequency]} · ${circle.size} members`} />
   );
 
+  // ---------------------------------------------------------------- editing (organizer, before start)
+  if (editing) {
+    return (
+      <div className="page">
+        <TopBar title="Edit circle" />
+        <CircleForm initial={circle} minSize={members.length} submitLabel="Save changes" busyLabel="Saving…"
+          onCancel={() => setEditing(false)}
+          onSubmit={async (v) => {
+            const { error } = await supabase.rpc('update_circle', {
+              p_circle: id, p_name: v.name, p_amount: v.amount, p_frequency: v.frequency, p_size: v.size, p_start_date: v.start_date,
+            });
+            if (error) return errorText(error);
+            setEditing(false); reload();
+            return null;
+          }} />
+      </div>
+    );
+  }
+
   // ---------------------------------------------------------------- before the circle starts
   if (!circle.started) {
-    const link = `${window.location.origin}/join/${circle.invite_code}`;
+    const link = `${origin}/join/${circle.invite_code}`;
     const full = members.length === circle.size;
     const inviteText = `Join "${circle.name}" on Osusu: ${money(circle.amount)} ${FREQ_LABEL[circle.frequency]}, payout ${money(circle.amount * circle.size)}. ${link}`;
     return (
@@ -116,10 +155,14 @@ export default function Circle({ session }) {
         {isOrganizer ? (
           <div className="stack section">
             <button className="btn primary" disabled={!full || busy}
-              onClick={() => { if (window.confirm('Lock the payout order and start the circle? The order cannot change after this.')) act(() => supabase.rpc('start_circle', { p_circle: id })); }}>
+              onClick={() => { if (window.confirm('Lock the payout order and start the circle? The order and details cannot change after this.')) act(() => supabase.rpc('start_circle', { p_circle: id })); }}>
               {full ? 'Lock order and start circle' : `Waiting for ${circle.size - members.length} more to join`}
             </button>
             <div className="muted small">Agree on the order with your group first, or use Random draw so everyone can see it was fair.</div>
+            <div className="row gap">
+              <button className="btn outline grow" onClick={() => setEditing(true)}>Edit circle</button>
+              <button className="btn danger grow" disabled={busy} onClick={deleteCircle}>Delete circle</button>
+            </div>
           </div>
         ) : (
           <div className="muted small section">The organizer will lock the payout order and start the circle once everyone has joined.</div>
@@ -129,21 +172,41 @@ export default function Circle({ session }) {
   }
 
   // ---------------------------------------------------------------- running circle
+  const today = todayISO();
   const cur = currentRound(circle.start_date, circle.frequency, circle.size);
   const round = viewRound ?? cur.round;
   const due = dueDate(circle.start_date, circle.frequency, round);
   const receiver = members.find((m) => m.position === round);
-  const statuses = members.map((m) => ({ m, s: memberStatus(m, round, payments) }));
+  const payout = payouts.find((p) => p.round === round);
+  const statuses = members.map((m) => ({ m, s: withLate(memberStatus(m, round, payments), due, today) }));
   const paidCount = statuses.filter((x) => x.s === 'paid' || x.s === 'receiver').length;
-  const unpaid = statuses.filter((x) => x.s === 'owes');
+  const unpaid = statuses.filter((x) => x.s === 'owes' || x.s === 'late');
+  const lateCount = statuses.filter((x) => x.s === 'late').length;
+  const pendingCount = statuses.filter((x) => x.s === 'pending').length;
   const canConfirm = isOrganizer || receiver?.user_id === me;
-  const myStatus = meRow ? memberStatus(meRow, round, payments) : null;
-  const myPayment = payments.find((p) => p.round === round && p.payer_id === me);
+  const myStatus = meRow ? withLate(memberStatus(meRow, round, payments), due, today) : null;
+  const myPayment = meRow ? paymentFor(meRow, round, payments) : null;
   const pot = circle.amount * circle.size;
+  const noteFor = (m) => notes.find((n) => n.round === round && memberIds(m).includes(n.member_id));
+  const receivedRounds = new Set(payouts.map((p) => p.round));
 
-  const reminder = `Osusu reminder for "${circle.name}": round ${round} (${money(circle.amount)}) is due ${formatDate(due)}. ` +
+  async function editNote(m) {
+    const existing = noteFor(m)?.note || '';
+    const text = window.prompt(
+      m.user_id === me ? `Note for round ${round} (e.g. "paying Friday"). Leave empty to remove.` : `Note about ${m.name} for round ${round}. Leave empty to remove.`,
+      existing);
+    if (text === null) return;
+    await act(() => supabase.rpc('set_note', { p_circle: id, p_round: round, p_member: m.user_id, p_note: text }));
+  }
+
+  async function replace(m) {
+    if (!window.confirm(`Create a link for someone to take ${m.name}'s place? ${m.name} will lose access once the new person joins. Their past payments stay on record.`)) return;
+    await act(() => supabase.rpc('create_replacement', { p_circle: id, p_user: m.user_id }), () => { loadReplacements(); reload(); });
+  }
+
+  const reminder = `Osusu reminder for "${circle.name}": round ${round} (${money(circle.amount)}) ${due < today ? 'was' : 'is'} due ${formatDate(due)}. ` +
     `Pay ${receiver?.name || 'the receiver'}${receiver?.pay_handle ? ` (${receiver.pay_handle})` : ''}. ` +
-    `Still to pay: ${unpaid.map((x) => x.m.name).join(', ')}. Mark it in the app: ${window.location.origin}/c/${id}`;
+    `Still to pay: ${unpaid.map((x) => x.m.name).join(', ')}. Mark it in the app: ${origin}/c/${id}`;
 
   return (
     <div className="page">
@@ -157,26 +220,38 @@ export default function Circle({ session }) {
             <span>Round {round}/{circle.size}{round === cur.round && !cur.finished ? ' · now' : ''}</span>
             <button className="iconbtn sm light" aria-label="Next round" disabled={round >= circle.size} onClick={() => setViewRound(round + 1)}>›</button>
           </div>
-          <span>Due {formatDate(due)}</span>
+          <span>{due < today ? 'Was due' : 'Due'} {formatDate(due)}</span>
         </div>
         <div className="big">{money(paidCount * circle.amount)} <span className="of">of {money(pot)}</span></div>
         <div className="bar light"><div style={{ width: `${(paidCount / circle.size) * 100}%` }} /></div>
-        <div className="small">{paidCount} paid · {unpaid.length} still owe{statuses.some((x) => x.s === 'pending') ? ` · ${statuses.filter((x) => x.s === 'pending').length} waiting to confirm` : ''}</div>
+        <div className="small">
+          {paidCount} paid · {unpaid.length} still owe{lateCount ? ` (${lateCount} late)` : ''}{pendingCount ? ` · ${pendingCount} waiting to confirm` : ''}
+        </div>
       </section>
 
       {receiver ? (
-        <div className="card pad row gap">
-          <Avatar name={receiver.name} tone="gold" />
-          <div className="grow">
-            <div className="muted small">{round === cur.round ? 'This round goes to' : `Round ${round} goes to`}</div>
-            <div className="strong">{receiver.user_id === me ? 'You' : receiver.name} · {money(pot)}</div>
-            <div className="small">{receiver.pay_handle ? `Pay: ${receiver.pay_handle}` : 'No payment details yet'}</div>
+        <div className="card pad stack">
+          <div className="row gap">
+            <Avatar name={receiver.name} tone="gold" />
+            <div className="grow">
+              <div className="muted small">{round === cur.round ? 'This round goes to' : `Round ${round} goes to`}</div>
+              <div className="strong">{receiver.user_id === me ? 'You' : receiver.name} · {money(pot)}</div>
+              <div className="small">{receiver.pay_handle ? `Pay: ${receiver.pay_handle}` : 'No payment details yet'}</div>
+            </div>
           </div>
+          {payout ? (
+            <div className="info small">✓ {receiver.user_id === me ? 'You' : receiver.name} confirmed receiving the pot on {formatDate(payout.received_at, true)}.</div>
+          ) : receiver.user_id === me ? (
+            <button className="btn outline" disabled={busy}
+              onClick={() => { if (window.confirm(`Confirm you received the full pot for round ${round}? Everyone in the circle will see this.`)) act(() => supabase.rpc('confirm_received', { p_circle: id, p_round: round })); }}>
+              I received the pot
+            </button>
+          ) : null}
         </div>
       ) : null}
 
-      {meRow && myStatus === 'owes' ? (
-        <ReportPayment busy={busy} amount={money(circle.amount)} receiver={receiver?.name}
+      {meRow && (myStatus === 'owes' || myStatus === 'late') ? (
+        <ReportPayment busy={busy} amount={money(circle.amount)} receiver={receiver?.name} late={myStatus === 'late'}
           onReport={(method, note) => act(() => supabase.from('payments').insert({ circle_id: id, round, payer_id: me, method, note: note || null }))} />
       ) : null}
       {myStatus === 'pending' && myPayment ? (
@@ -187,26 +262,62 @@ export default function Circle({ session }) {
         </div>
       ) : null}
 
+      {isOrganizer && replacements.length ? (
+        <section className="card pad stack">
+          <h2 className="h2">Replacement links</h2>
+          {replacements.map((r) => {
+            const who = members.find((m) => m.user_id === r.user_id);
+            const link = `${origin}/join/${r.code}`;
+            const text = `You're invited to take ${who?.name || 'a member'}'s place in "${circle.name}" on Osusu: ${link}`;
+            return (
+              <div key={r.code} className="stack">
+                <div className="small">For <strong>{who?.name || 'a member'}</strong>'s place (works once):</div>
+                <div className="codebox">{link}</div>
+                <div className="row gap">
+                  <a className="btn sm primary grow" href={waLink(text)} target="_blank" rel="noreferrer">WhatsApp</a>
+                  <button className="btn sm outline grow" onClick={() => navigator.clipboard?.writeText(link)}>Copy</button>
+                  <button className="btn sm outline" disabled={busy}
+                    onClick={() => act(() => supabase.rpc('cancel_replacement', { p_circle: id, p_user: r.user_id }), loadReplacements)}>Cancel</button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+
       <div className="row between section">
         <h2 className="h2">Who paid this round</h2>
         <Link to={`/c/${id}/history`} className="small strong">History</Link>
       </div>
       <div className="card list">
         {statuses.map(({ m, s }) => {
-          const p = payments.find((x) => x.round === round && x.payer_id === m.user_id);
+          const p = paymentFor(m, round, payments);
+          const note = noteFor(m);
+          const canNote = isOrganizer || m.user_id === me;
+          const canReplace = isOrganizer && m.user_id !== circle.organizer_id && !receivedRounds.has(m.position);
           return (
-            <div className="list-row" key={m.user_id}>
+            <div className="list-row top" key={m.user_id}>
               <Avatar name={m.name} />
               <div className="grow">
                 <div className="strong">{m.name}{m.user_id === me ? ' (you)' : ''}</div>
                 {p ? <div className="muted small">{p.method || 'Paid'}{p.note ? ` · ${p.note}` : ''} · {formatDate(p.reported_at)}</div> : null}
+                {note ? <div className="note-line small">“{note.note}”</div> : null}
+                {canNote || canReplace ? (
+                  <div className="row gap-sm small">
+                    {canNote && s !== 'receiver' ? <button className="linkbtn tiny" onClick={() => editNote(m)}>{note ? 'Edit note' : 'Add note'}</button> : null}
+                    {canReplace ? <button className="linkbtn tiny muted-link" onClick={() => replace(m)}>Replace</button> : null}
+                  </div>
+                ) : null}
               </div>
               {canConfirm && s === 'pending' && m.user_id !== me ? (
                 <button className="btn sm primary" disabled={busy}
                   onClick={() => act(() => supabase.rpc('confirm_payment', { p_payment: p.id }))}>Confirm</button>
-              ) : canConfirm && s === 'owes' && m.user_id !== me ? (
-                <button className="btn sm outline" disabled={busy}
-                  onClick={() => { if (window.confirm(`Mark ${m.name} as paid for round ${round}?`)) act(() => supabase.rpc('record_payment', { p_circle: id, p_round: round, p_payer: m.user_id })); }}>Mark paid</button>
+              ) : canConfirm && (s === 'owes' || s === 'late') && m.user_id !== me ? (
+                <div className="stack-xs">
+                  <StatusChip status={s} amount={money(circle.amount)} />
+                  <button className="btn sm outline" disabled={busy}
+                    onClick={() => { if (window.confirm(`Mark ${m.name} as paid for round ${round}?`)) act(() => supabase.rpc('record_payment', { p_circle: id, p_round: round, p_payer: m.user_id })); }}>Mark paid</button>
+                </div>
               ) : (
                 <StatusChip status={s} amount={money(circle.amount)} />
               )}
@@ -222,16 +333,20 @@ export default function Circle({ session }) {
       ) : (
         <div className="info section">Everyone has paid this round.</div>
       )}
+
+      {isOrganizer && payments.length === 0 ? (
+        <button className="linkbtn danger-link" disabled={busy} onClick={deleteCircle}>Delete this circle</button>
+      ) : null}
     </div>
   );
 }
 
-function ReportPayment({ onReport, busy, amount, receiver }) {
+function ReportPayment({ onReport, busy, amount, receiver, late }) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState('Zelle');
   const [note, setNote] = useState('');
   if (!open) {
-    return <button className="btn primary" onClick={() => setOpen(true)}>I paid my {amount}</button>;
+    return <button className="btn primary" onClick={() => setOpen(true)}>{late ? `Your ${amount} is late. I paid it` : `I paid my ${amount}`}</button>;
   }
   return (
     <form className="card pad stack" onSubmit={(e) => { e.preventDefault(); onReport(method, note.trim()); }}>

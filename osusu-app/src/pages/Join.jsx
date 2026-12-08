@@ -47,23 +47,27 @@ export default function Join({ session }) {
         <div className="card pad stack">
           <h2 className="h2">{preview.name}</h2>
           <div className="muted">Organized by {preview.organizer_name || 'a member'}</div>
+          {preview.replacing_name ? (
+            <div className="note-warn small">You're invited to take <strong>{preview.replacing_name}</strong>'s place in this circle, including their turn to receive the pot.</div>
+          ) : null}
           <ul className="facts">
             <li>Each member pays <strong>{money(preview.amount)}</strong> {FREQ_LABEL[preview.frequency]}</li>
             <li>Each payout is <strong>{money(preview.amount * preview.size)}</strong></li>
             <li>First payment due {formatDate(preview.start_date, true)}</li>
-            <li>{preview.members} of {preview.size} members have joined</li>
+            {preview.replacing_name ? null : <li>{preview.members} of {preview.size} members have joined</li>}
           </ul>
           <p className="small muted">
             Members pay each round's receiver directly (Zelle, Cash App, cash). Osusu shows everyone who has paid
             and who still owes. It never holds your money.
           </p>
-          {preview.started || preview.members >= preview.size ? (
+          {!preview.replacing_name && (preview.started || preview.members >= preview.size) ? (
             <div className="info">
               {preview.started ? 'This circle has already started.' : 'This circle is full.'} If you're already a member, open it below.
             </div>
           ) : null}
           <button className="btn primary" onClick={join} disabled={busy}>
-            {busy ? 'Opening…' : preview.started || preview.members >= preview.size ? 'Open circle' : 'Join this circle'}
+            {busy ? 'Opening…' : preview.replacing_name ? 'Take this place'
+              : preview.started || preview.members >= preview.size ? 'Open circle' : 'Join this circle'}
           </button>
         </div>
       ) : null}

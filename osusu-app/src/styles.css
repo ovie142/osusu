@@ -114,3 +114,18 @@ code { background: #E8EFEA; padding: 1px 5px; border-radius: 4px; }
 .cell.receiver { background: #E8EFEA; color: var(--green); }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; }
 .legend > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* update 1 */
+.chip.late { background: #9A3412; color: #fff; }
+.btn.danger { background: #fff; color: #B42318; border: 1px solid #E4B4AE; }
+.linkbtn.tiny { min-height: 28px; padding: 2px 0; font-size: 13px; }
+.linkbtn.muted-link { color: var(--muted); }
+.linkbtn.danger-link { color: #B42318; align-self: center; font-size: 13px; }
+.note-warn { background: var(--pend-bg); color: var(--pend); padding: 10px 14px; border-radius: 12px; }
+.note-line { color: var(--pend); font-style: italic; margin-top: 2px; }
+.list-row.top { align-items: flex-start; }
+.list-row.top .avatar { margin-top: 2px; }
+.stack-xs { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ok-text { color: var(--paid); font-weight: 600; }
+.cell.paidlate { background: var(--pend-bg); color: var(--pend); }
+.cell.missed { background: #FBD5C5; color: #9A3412; }

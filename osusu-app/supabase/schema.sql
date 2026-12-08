@@ -271,6 +271,12 @@ revoke all on function public.move_member(uuid, uuid, int) from public, anon;
 revoke all on function public.start_circle(uuid) from public, anon;
 revoke all on function public.confirm_payment(uuid) from public, anon;
 revoke all on function public.record_payment(uuid, int, uuid) from public, anon;
+-- Helpers used inside the security rules must be callable by signed-in users
+-- (newer Supabase projects no longer grant this by default).
+grant execute on function public.is_member(uuid) to authenticated;
+grant execute on function public.is_organizer(uuid) to authenticated;
+grant execute on function public.shares_circle(uuid) to authenticated;
+grant execute on function public.round_recipient(uuid, int) to authenticated;
 grant execute on function public.create_circle(text, numeric, text, int, date) to authenticated;
 grant execute on function public.circle_preview(text) to authenticated;
 grant execute on function public.join_circle(text) to authenticated;

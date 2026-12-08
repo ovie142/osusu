@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { dueDate, currentRound, memberStatus, money, formatDate, initials } from './rounds.js';
+import { dueDate, currentRound, memberStatus, money, formatDate, initials, withLate, paidLate, onTimeRecord } from './rounds.js';
 
 assert.equal(dueDate('2027-01-01', 'monthly', 1), '2027-01-01');
 assert.equal(dueDate('2027-01-31', 'monthly', 2), '2027-02-28'); // short month clamps
@@ -22,6 +22,18 @@ assert.equal(memberStatus({ user_id: 'a', position: 1 }, 2, pays), 'paid');
 assert.equal(memberStatus({ user_id: 'b', position: 3 }, 2, pays), 'pending');
 assert.equal(memberStatus({ user_id: 'd', position: 4 }, 2, pays), 'owes');
 
+// replaced member: old payer's payment still counts
+assert.equal(memberStatus({ user_id: 'new', previous_user_ids: ['a'], position: 5 }, 2, pays), 'paid');
+assert.equal(withLate('owes', '2027-01-01', '2027-01-02'), 'late');
+assert.equal(withLate('owes', '2027-01-02', '2027-01-02'), 'owes');
+assert.equal(withLate('paid', '2027-01-01', '2027-02-01'), 'paid');
+assert.equal(paidLate({ reported_at: '2027-01-05T12:00:00' }, '2027-01-01'), true);
+assert.equal(paidLate({ reported_at: '2027-01-01T12:00:00' }, '2027-01-01'), false);
+const circ = { size: 4, start_date: '2027-01-01', frequency: 'weekly' };
+const rec = onTimeRecord({ user_id: 'z', position: 2 }, circ,
+  [{ round: 1, payer_id: 'z', status: 'confirmed', reported_at: '2027-01-01T09:00:00' },
+   { round: 3, payer_id: 'z', status: 'confirmed', reported_at: '2027-01-20T09:00:00' }], '2027-01-25');
+assert.deepEqual(rec, { due: 3, onTime: 1 }); // r1 on time, r2 is theirs, r3 paid late, r4 (Jan 22) missed
 assert.equal(money(2000), '$2,000');
 assert.equal(money('150.5'), '$150.50');
 assert.equal(formatDate('2027-12-15'), 'Dec 15');

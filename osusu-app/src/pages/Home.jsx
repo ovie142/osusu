@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, errorText } from '../lib/supabase.js';
-import { currentRound, dueDate, formatDate, money, memberStatus, FREQ_LABEL, todayISO } from '../lib/rounds.js';
+import { currentRound, dueDate, formatDate, money, memberStatus, withLate, FREQ_LABEL, todayISO } from '../lib/rounds.js';
 import { StatusChip, ErrorNote } from '../components/ui.jsx';
 
 export default function Home({ session }) {
@@ -19,7 +19,7 @@ export default function Home({ session }) {
         if (!ids.length) { if (alive) setRows([]); return; }
         const [c, m, p] = await Promise.all([
           supabase.from('circles').select('*').in('id', ids).order('created_at', { ascending: false }),
-          supabase.from('circle_members').select('circle_id, user_id, position').in('circle_id', ids),
+          supabase.from('circle_members').select('circle_id, user_id, position, previous_user_ids').in('circle_id', ids),
           supabase.from('payments').select('circle_id, round, payer_id, status').in('circle_id', ids),
         ]);
         const err = c.error || m.error || p.error;
@@ -29,7 +29,9 @@ export default function Home({ session }) {
           const pays = p.data.filter((x) => x.circle_id === circle.id);
           const meRow = members.find((x) => x.user_id === me);
           const cur = currentRound(circle.start_date, circle.frequency, circle.size);
-          const myStatus = circle.started && meRow && !cur.finished ? memberStatus(meRow, cur.round, pays) : null;
+          const myStatus = circle.started && meRow && !cur.finished
+            ? withLate(memberStatus(meRow, cur.round, pays), dueDate(circle.start_date, circle.frequency, cur.round))
+            : null;
           const paidCount = circle.started
             ? members.filter((x) => ['paid', 'receiver'].includes(memberStatus(x, cur.round, pays))).length
             : 0;
@@ -46,7 +48,7 @@ export default function Home({ session }) {
     return () => { alive = false; };
   }, [me]);
 
-  const owed = (rows || []).filter((r) => r.myStatus === 'owes').reduce((s, r) => s + Number(r.circle.amount), 0);
+  const owed = (rows || []).filter((r) => r.myStatus === 'owes' || r.myStatus === 'late').reduce((s, r) => s + Number(r.circle.amount), 0);
   const today = todayISO();
   const nextPayout = (rows || []).map((r) => r.myPayout).filter((d) => d && d >= today).sort()[0];
 

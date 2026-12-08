@@ -18,12 +18,14 @@ export function errorText(error) {
 
 // Loads everything one circle screen needs.
 export async function loadCircle(id) {
-  const [c, m, p] = await Promise.all([
+  const [c, m, p, n, o] = await Promise.all([
     supabase.from('circles').select('*').eq('id', id).maybeSingle(),
     supabase.from('circle_members').select('*').eq('circle_id', id).order('position'),
     supabase.from('payments').select('*').eq('circle_id', id),
+    supabase.from('round_notes').select('*').eq('circle_id', id),
+    supabase.from('payouts').select('*').eq('circle_id', id),
   ]);
-  const err = c.error || m.error || p.error;
+  const err = c.error || m.error || p.error || n.error || o.error;
   if (err) throw err;
   if (!c.data) return null;
   const ids = m.data.map((x) => x.user_id);
@@ -37,5 +39,5 @@ export async function loadCircle(id) {
     name: byId[x.user_id]?.full_name || 'Member',
     pay_handle: byId[x.user_id]?.pay_handle || '',
   }));
-  return { circle: c.data, members, payments: p.data };
+  return { circle: c.data, members, payments: p.data, notes: n.data, payouts: o.data };
 }

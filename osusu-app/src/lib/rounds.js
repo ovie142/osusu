@@ -48,11 +48,45 @@ export function money(n) {
 // paid: confirmed by the receiver or organizer
 // pending: member says they paid, waiting for confirmation
 // owes: nothing reported yet
+// A replaced member's earlier payments still count for the place (previous_user_ids).
+export function memberIds(member) {
+  return [member.user_id, ...(member.previous_user_ids || [])];
+}
+
+export function paymentFor(member, round, payments) {
+  const ids = memberIds(member);
+  return payments.find((x) => x.round === round && ids.includes(x.payer_id)) || null;
+}
+
 export function memberStatus(member, round, payments) {
   if (member.position === round) return 'receiver';
-  const p = payments.find((x) => x.round === round && x.payer_id === member.user_id);
+  const p = paymentFor(member, round, payments);
   if (!p) return 'owes';
   return p.status === 'confirmed' ? 'paid' : 'pending';
+}
+
+// "owes" after the due date has passed becomes "late".
+export function withLate(status, due, today = todayISO()) {
+  return status === 'owes' && due < today ? 'late' : status;
+}
+
+// A payment reported after its due date.
+export function paidLate(payment, due) {
+  return Boolean(payment) && todayISO(new Date(payment.reported_at)) > due;
+}
+
+// On-time record for one member: rounds they had to pay that are already due.
+export function onTimeRecord(member, circle, payments, today = todayISO()) {
+  let due = 0, onTime = 0;
+  for (let r = 1; r <= circle.size; r++) {
+    const d = dueDate(circle.start_date, circle.frequency, r);
+    if (d >= today) break;
+    if (member.position === r) continue;
+    due++;
+    const p = paymentFor(member, r, payments);
+    if (p && !paidLate(p, d)) onTime++;
+  }
+  return { due, onTime };
 }
 
 export function initials(name) {

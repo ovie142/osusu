@@ -14,7 +14,11 @@ Members still pay each round's receiver directly, by Zelle, Cash App, Venmo, ban
 - **"I paid":** a member reports a payment, and the receiver or organizer confirms it. Nobody can mark their own payment as confirmed.
 - **"Mark paid":** the receiver or organizer records a cash payment directly.
 - **WhatsApp reminder:** a button that opens WhatsApp with a message listing who still owes.
-- **History:** a record of every payout and a grid of everyone's payments by round.
+- **History:** a record of every payout, a grid of everyone's payments by round (on time, late, missed), and each member's on-time record.
+- **Late payments:** anyone unpaid after the due date shows as **Late**. Members can add a note ("paying Friday"), and the organizer can note on anyone.
+- **"I received the pot":** the receiver confirms they got the payout, so everyone sees it was paid out.
+- **Edit or delete a circle:** the organizer can change details until the circle starts, and delete a circle with no payments.
+- **Replace a member:** the organizer creates a one-time link for a new person to take someone's place. The old member's past payments stay on record.
 - **Live updates:** the dashboard refreshes when someone pays.
 
 ## Setup: about 30 minutes, all free
@@ -27,6 +31,7 @@ You need three free accounts: **Supabase** (database and sign-in), **GitHub** (s
 2. Click **New project**. Name it `osusu`, choose a strong database password (save it somewhere), pick the region closest to you (for example East US), and create the project.
 3. When the project is ready, open **SQL Editor** in the left menu, then **New query**.
 4. Open `supabase/schema.sql` from this folder, copy all of it, paste it in, and click **Run**. You should see "Success".
+   Then do the same with `supabase/update-1.sql` in a new query.
 5. Go to **Project Settings → API** (or **Data API**). Copy two values:
    - **Project URL**, for example `https://abcd1234.supabase.co`
    - the **anon / public** key (a long string)

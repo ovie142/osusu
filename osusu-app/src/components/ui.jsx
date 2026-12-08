@@ -27,12 +27,14 @@ const CHIP = {
   paid: ['chip paid', 'Paid'],
   pending: ['chip pending', 'Says paid'],
   owes: ['chip owes', 'Owes'],
+  late: ['chip late', 'Late'],
   receiver: ['chip receiver', 'Receives'],
 };
 
 export function StatusChip({ status, amount }) {
   const [cls, label] = CHIP[status];
-  return <span className={cls}>{status === 'owes' && amount ? `Owes ${amount}` : label}</span>;
+  const text = status === 'owes' && amount ? `Owes ${amount}` : status === 'late' && amount ? `Late · ${amount}` : label;
+  return <span className={cls}>{text}</span>;
 }
 
 export function ErrorNote({ text }) {
