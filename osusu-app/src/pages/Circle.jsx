@@ -6,6 +6,8 @@ import {
 } from '../lib/rounds.js';
 import { TopBar, Avatar, StatusChip, ErrorNote, waLink } from '../components/ui.jsx';
 import CircleForm from '../components/CircleForm.jsx';
+import ReceiptViewer from '../components/ReceiptViewer.jsx';
+import { uploadReceipt, removeReceipt } from '../lib/receipts.js';
 
 export function useCircle(id) {
   const [data, setData] = useState(undefined);
@@ -41,6 +43,7 @@ export default function Circle({ session }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [replacements, setReplacements] = useState([]);
+  const [viewing, setViewing] = useState(null);
 
   const isOrganizer = data?.circle?.organizer_id === me;
   const loadReplacements = useCallback(async () => {
@@ -190,6 +193,36 @@ export default function Circle({ session }) {
   const noteFor = (m) => notes.find((n) => n.round === round && memberIds(m).includes(n.member_id));
   const receivedRounds = new Set(payouts.map((p) => p.round));
 
+  async function reportPayment(method, note, file) {
+    setBusy(true); setActionError('');
+    let path = null;
+    try {
+      if (file) path = await uploadReceipt(id, round, me, file);
+      const { error: err } = await supabase.from('payments')
+        .insert({ circle_id: id, round, payer_id: me, method, note: note || null, receipt_path: path });
+      if (err) { await removeReceipt(path); throw err; }
+      reload();
+    } catch (e) {
+      setActionError(errorText(e));
+    }
+    setBusy(false);
+  }
+
+  async function addReceipt(payment, file) {
+    if (!file) return;
+    setBusy(true); setActionError('');
+    try {
+      const path = await uploadReceipt(id, payment.round, me, file);
+      const { error: err } = await supabase.rpc('attach_receipt', { p_payment: payment.id, p_path: path });
+      if (err) { await removeReceipt(path); throw err; }
+      if (payment.receipt_path) await removeReceipt(payment.receipt_path);
+      reload();
+    } catch (e) {
+      setActionError(errorText(e));
+    }
+    setBusy(false);
+  }
+
   async function editNote(m) {
     const existing = noteFor(m)?.note || '';
     const text = window.prompt(
@@ -252,13 +285,20 @@ export default function Circle({ session }) {
 
       {meRow && (myStatus === 'owes' || myStatus === 'late') ? (
         <ReportPayment busy={busy} amount={money(circle.amount)} receiver={receiver?.name} late={myStatus === 'late'}
-          onReport={(method, note) => act(() => supabase.from('payments').insert({ circle_id: id, round, payer_id: me, method, note: note || null }))} />
+          onReport={reportPayment} />
       ) : null}
       {myStatus === 'pending' && myPayment ? (
-        <div className="card pad row between">
-          <div className="small">You reported paying{myPayment.method ? ` by ${myPayment.method}` : ''}. Waiting for {receiver?.name || 'the receiver'} to confirm.</div>
-          <button className="linkbtn" disabled={busy}
-            onClick={() => act(() => supabase.from('payments').delete().eq('id', myPayment.id))}>Undo</button>
+        <div className="card pad stack">
+          <div className="row between">
+            <div className="small">You reported paying{myPayment.method ? ` by ${myPayment.method}` : ''}. Waiting for {receiver?.name || 'the receiver'} to confirm.</div>
+            <button className="linkbtn" disabled={busy}
+              onClick={() => act(() => supabase.from('payments').delete().eq('id', myPayment.id), () => { removeReceipt(myPayment.receipt_path); reload(); })}>Undo</button>
+          </div>
+          <label className={`btn sm outline filebtn ${busy ? 'disabled' : ''}`}>
+            {busy ? 'Uploading…' : myPayment.receipt_path ? 'Replace receipt' : 'Add a receipt'}
+            <input type="file" accept="image/*,application/pdf" disabled={busy}
+              onChange={(e) => { addReceipt(myPayment, e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
         </div>
       ) : null}
 
@@ -301,6 +341,12 @@ export default function Circle({ session }) {
               <div className="grow">
                 <div className="strong">{m.name}{m.user_id === me ? ' (you)' : ''}</div>
                 {p ? <div className="muted small">{p.method || 'Paid'}{p.note ? ` · ${p.note}` : ''} · {formatDate(p.reported_at)}</div> : null}
+                {p?.receipt_path ? (
+                  <button className="linkbtn tiny receipt-link"
+                    onClick={() => setViewing({ path: p.receipt_path, title: `${m.name}'s receipt · round ${round}` })}>
+                    View receipt
+                  </button>
+                ) : null}
                 {note ? <div className="note-line small">“{note.note}”</div> : null}
                 {canNote || canReplace ? (
                   <div className="row gap-sm small">
@@ -334,6 +380,8 @@ export default function Circle({ session }) {
         <div className="info section">Everyone has paid this round.</div>
       )}
 
+      {viewing ? <ReceiptViewer path={viewing.path} title={viewing.title} onClose={() => setViewing(null)} /> : null}
+
       {isOrganizer && payments.length === 0 ? (
         <button className="linkbtn danger-link" disabled={busy} onClick={deleteCircle}>Delete this circle</button>
       ) : null}
@@ -345,11 +393,12 @@ function ReportPayment({ onReport, busy, amount, receiver, late }) {
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState('Zelle');
   const [note, setNote] = useState('');
+  const [file, setFile] = useState(null);
   if (!open) {
     return <button className="btn primary" onClick={() => setOpen(true)}>{late ? `Your ${amount} is late. I paid it` : `I paid my ${amount}`}</button>;
   }
   return (
-    <form className="card pad stack" onSubmit={(e) => { e.preventDefault(); onReport(method, note.trim()); }}>
+    <form className="card pad stack" onSubmit={(e) => { e.preventDefault(); onReport(method, note.trim(), file); }}>
       <div className="strong">Tell the circle you paid {receiver || 'the receiver'}</div>
       <div className="pills">
         {['Zelle', 'Cash App', 'Venmo', 'Bank transfer', 'Cash'].map((x) => (
@@ -361,9 +410,18 @@ function ReportPayment({ onReport, busy, amount, receiver, late }) {
         <span>Note (optional)</span>
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="e.g. confirmation number" />
       </label>
+      <div className="field">
+        <span>Receipt (optional)</span>
+        <label className="btn outline filebtn">
+          {file ? `✓ ${file.name}` : 'Attach a screenshot or photo'}
+          <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        </label>
+        {file ? <button type="button" className="linkbtn tiny" onClick={() => setFile(null)}>Remove</button> : null}
+        <div className="muted small">Only members of this circle can see it. Crop out account numbers and other private details first.</div>
+      </div>
       <div className="row gap">
         <button type="button" className="btn outline grow" onClick={() => setOpen(false)}>Cancel</button>
-        <button className="btn primary grow" disabled={busy}>Report payment</button>
+        <button className="btn primary grow" disabled={busy}>{busy ? (file ? 'Uploading…' : 'Saving…') : 'Report payment'}</button>
       </div>
     </form>
   );
