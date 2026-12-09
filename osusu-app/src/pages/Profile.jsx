@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase, errorText } from '../lib/supabase.js';
 import { TopBar, ErrorNote } from '../components/ui.jsx';
 
-export default function Profile({ session }) {
+export default function Profile({ session, isAdmin }) {
   const me = session.user.id;
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
@@ -67,6 +67,7 @@ export default function Profile({ session }) {
         <button className="btn outline" disabled={busy}>Change password</button>
       </form>
 
+      {isAdmin ? <Link to="/admin" className="btn primary section">Admin dashboard</Link> : null}
       <button className="btn outline section" onClick={() => supabase.auth.signOut()}>Sign out</button>
       <Link to="/terms" className="small muted center-text">Terms of use and privacy</Link>
     </div>

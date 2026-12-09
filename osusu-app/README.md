@@ -22,6 +22,7 @@ Members still pay each round's receiver directly, by Zelle, Cash App, Venmo, ban
 - **Replace a member:** the organizer creates a one-time link for a new person to take someone's place. The old member's past payments stay on record.
 - **Terms and privacy page:** at `/terms`, linked from sign-up and the profile page. Put your contact email in `src/pages/Terms.jsx`.
 - **Home-screen install:** a tip on the home screen shows how to add Osusu to a phone like an app.
+- **Admin dashboard** (owner only, at `/admin`): overview numbers, late payments, every circle with its payment grid, every user, and blocking. Make yourself an admin with the line at the end of `update-4.sql`.
 - **Live updates:** the dashboard refreshes when someone pays.
 
 ## Setup: about 30 minutes, all free
@@ -34,7 +35,7 @@ You need three free accounts: **Supabase** (database and sign-in), **GitHub** (s
 2. Click **New project**. Name it `osusu`, choose a strong database password (save it somewhere), pick the region closest to you (for example East US), and create the project.
 3. When the project is ready, open **SQL Editor** in the left menu, then **New query**.
 4. Open `supabase/schema.sql` from this folder, copy all of it, paste it in, and click **Run**. You should see "Success".
-   Then do the same with `supabase/update-1.sql`, `supabase/update-2.sql` and `supabase/update-3.sql`, in that order, each in a new query.
+   Then do the same with `supabase/update-1.sql`, `supabase/update-2.sql`, `supabase/update-3.sql` and `supabase/update-4.sql`, in that order, each in a new query.
 5. Go to **Project Settings → API** (or **Data API**). Copy two values:
    - **Project URL**, for example `https://abcd1234.supabase.co`
    - the **anon / public** key (a long string)

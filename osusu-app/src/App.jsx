@@ -9,6 +9,7 @@ import History from './pages/History.jsx';
 import Join from './pages/Join.jsx';
 import Profile from './pages/Profile.jsx';
 import Terms from './pages/Terms.jsx';
+import Admin from './pages/Admin.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -21,6 +22,16 @@ export default function App() {
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // Is this person an admin, or blocked? (Falls back to neither if the admin update isn't installed.)
+  const [account, setAccount] = useState({ admin: false, blocked: false });
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!userId) { setAccount({ admin: false, blocked: false }); return; }
+    supabase.rpc('my_account_status').then(({ data }) => {
+      if (data) setAccount({ admin: !!data.admin, blocked: !!data.blocked, reason: data.reason || '' });
+    });
+  }, [userId]);
 
   // After signing in from an invite link, go back to the invite.
   useEffect(() => {
@@ -57,14 +68,28 @@ export default function App() {
     );
   }
 
+  if (account.blocked) {
+    return (
+      <div className="page narrow">
+        <h1 className="title">Account suspended</h1>
+        <div className="card pad stack">
+          <p>Your Osusu account has been suspended{account.reason ? `: ${account.reason}` : '.'}</p>
+          <p className="muted small">If you think this is a mistake, email <strong>osusu.help@gmail.com</strong>.</p>
+          <button className="btn outline" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Routes>
-      <Route path="/" element={<Home session={session} />} />
+      <Route path="/" element={<Home session={session} isAdmin={account.admin} />} />
       <Route path="/new" element={<CreateCircle />} />
       <Route path="/c/:id" element={<Circle session={session} />} />
       <Route path="/c/:id/history" element={<History session={session} />} />
       <Route path="/join/:code" element={<Join session={session} />} />
-      <Route path="/profile" element={<Profile session={session} />} />
+      <Route path="/profile" element={<Profile session={session} isAdmin={account.admin} />} />
+      <Route path="/admin" element={<Admin isAdmin={account.admin} />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

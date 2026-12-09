@@ -149,3 +149,16 @@ code { background: #E8EFEA; padding: 1px 5px; border-radius: 4px; }
 .legal .facts li { line-height: 1.5; }
 .install-hint { display: flex; flex-direction: column; gap: 8px; border-color: #CFE3D6; background: #F3F9F5; }
 .install-hint .btn { align-self: flex-start; }
+
+/* update 4: admin */
+.page.wide { max-width: 860px; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tab { background: none; border: 0; padding: 10px 14px; min-height: 44px; font-weight: 600; color: var(--muted);
+  border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.tab.on { color: var(--green); border-bottom-color: var(--green); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat-value { font-family: 'Space Grotesk', sans-serif; font-size: 26px; font-weight: 700; }
+.rowbtn { width: 100%; background: none; border: 0; border-bottom: 1px solid #EEF1EC; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.rowbtn:hover { background: #F7FAF8; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

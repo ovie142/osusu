@@ -5,7 +5,7 @@ import { currentRound, dueDate, formatDate, money, memberStatus, withLate, FREQ_
 import { StatusChip, ErrorNote } from '../components/ui.jsx';
 import InstallHint from '../components/InstallHint.jsx';
 
-export default function Home({ session }) {
+export default function Home({ session, isAdmin }) {
   const me = session.user.id;
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -63,6 +63,7 @@ export default function Home({ session }) {
           <div className="muted small">Welcome back</div>
           <h1 className="title">My circles</h1>
         </div>
+        {isAdmin ? <Link to="/admin" className="btn sm outline">Admin</Link> : null}
         <Link to="/profile" className="iconbtn round" aria-label="Your profile">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
