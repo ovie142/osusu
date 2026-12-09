@@ -3,7 +3,7 @@ import { TopBar } from '../components/ui.jsx';
 
 // Plain-language terms of use and privacy policy.
 // Replace CONTACT_EMAIL before inviting people outside your test group.
-const CONTACT_EMAIL = '[YOUR CONTACT EMAIL]';
+const CONTACT_EMAIL = 'osusu.help@gmail.com';
 const UPDATED = 'December 8, 2026';
 
 export default function Terms() {
