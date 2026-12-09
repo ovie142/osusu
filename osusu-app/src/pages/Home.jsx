@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase, errorText } from '../lib/supabase.js';
 import { currentRound, dueDate, formatDate, money, memberStatus, withLate, FREQ_LABEL, todayISO } from '../lib/rounds.js';
 import { StatusChip, ErrorNote } from '../components/ui.jsx';
+import InstallHint from '../components/InstallHint.jsx';
 
 export default function Home({ session }) {
   const me = session.user.id;
@@ -17,12 +18,13 @@ export default function Home({ session }) {
         if (mine.error) throw mine.error;
         const ids = mine.data.map((x) => x.circle_id);
         if (!ids.length) { if (alive) setRows([]); return; }
-        const [c, m, p] = await Promise.all([
+        const [c, m, p, o] = await Promise.all([
           supabase.from('circles').select('*').in('id', ids).order('created_at', { ascending: false }),
           supabase.from('circle_members').select('circle_id, user_id, position, previous_user_ids').in('circle_id', ids),
           supabase.from('payments').select('circle_id, round, payer_id, status').in('circle_id', ids),
+          supabase.from('payouts').select('circle_id, round').in('circle_id', ids),
         ]);
-        const err = c.error || m.error || p.error;
+        const err = c.error || m.error || p.error || o.error;
         if (err) throw err;
         const out = c.data.map((circle) => {
           const members = m.data.filter((x) => x.circle_id === circle.id);
@@ -37,7 +39,9 @@ export default function Home({ session }) {
             : 0;
           return {
             circle, members: members.length, cur, myStatus, paidCount,
-            myPayout: meRow ? dueDate(circle.start_date, circle.frequency, meRow.position) : null,
+            // a payout already received no longer counts as "next"
+            myPayout: meRow && !o.data.some((x) => x.circle_id === circle.id && x.round === meRow.position)
+              ? dueDate(circle.start_date, circle.frequency, meRow.position) : null,
           };
         });
         if (alive) setRows(out);
@@ -50,7 +54,7 @@ export default function Home({ session }) {
 
   const owed = (rows || []).filter((r) => r.myStatus === 'owes' || r.myStatus === 'late').reduce((s, r) => s + Number(r.circle.amount), 0);
   const today = todayISO();
-  const nextPayout = (rows || []).map((r) => r.myPayout).filter((d) => d && d >= today).sort()[0];
+  const nextPayout = (rows || []).map((r) => r.myPayout).filter(Boolean).sort()[0];
 
   return (
     <div className="page">
@@ -81,6 +85,8 @@ export default function Home({ session }) {
           </div>
         </div>
       </section>
+
+      <InstallHint />
 
       <h2 className="h2 section">Your circles</h2>
       {rows === null && !error ? <div className="muted">Loading…</div> : null}

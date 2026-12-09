@@ -80,9 +80,13 @@ export default function Circle({ session }) {
     await act(() => supabase.rpc('delete_circle', { p_circle: id }), () => navigate('/', { replace: true }));
   }
 
+  const organizer = members.find((m) => m.user_id === circle.organizer_id);
   const header = (
     <TopBar back="/" title={circle.name}
-      sub={`${money(circle.amount)} ${FREQ_LABEL[circle.frequency]} · ${circle.size} members`} />
+      sub={<>
+        {money(circle.amount)} {FREQ_LABEL[circle.frequency]} · {circle.size} members
+        <br />Organized by {isOrganizer ? 'you' : organizer?.name || 'a member'}
+      </>} />
   );
 
   // ---------------------------------------------------------------- editing (organizer, before start)
@@ -190,6 +194,7 @@ export default function Circle({ session }) {
   const myStatus = meRow ? withLate(memberStatus(meRow, round, payments), due, today) : null;
   const myPayment = meRow ? paymentFor(meRow, round, payments) : null;
   const pot = circle.amount * circle.size;
+  const notConfirmed = statuses.filter((x) => x.s !== 'paid' && x.s !== 'receiver').length;
   const noteFor = (m) => notes.find((n) => n.round === round && memberIds(m).includes(n.member_id));
   const receivedRounds = new Set(payouts.map((p) => p.round));
 
@@ -274,11 +279,15 @@ export default function Circle({ session }) {
           </div>
           {payout ? (
             <div className="info small">✓ {receiver.user_id === me ? 'You' : receiver.name} confirmed receiving the pot on {formatDate(payout.received_at, true)}.</div>
-          ) : receiver.user_id === me ? (
+          ) : receiver.user_id === me && notConfirmed === 0 ? (
             <button className="btn outline" disabled={busy}
               onClick={() => { if (window.confirm(`Confirm you received the full pot for round ${round}? Everyone in the circle will see this.`)) act(() => supabase.rpc('confirm_received', { p_circle: id, p_round: round })); }}>
               I received the pot
             </button>
+          ) : receiver.user_id === me ? (
+            <div className="muted small">
+              Once all payments are confirmed ({notConfirmed} still to go), you can confirm receiving the pot here.
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -377,7 +386,13 @@ export default function Circle({ session }) {
           Remind {unpaid.length} unpaid on WhatsApp
         </a>
       ) : (
-        <div className="info section">Everyone has paid this round.</div>
+        pendingCount ? (
+          <div className="note-warn section">
+            Waiting for {pendingCount} payment{pendingCount > 1 ? 's' : ''} to be confirmed by {receiver?.user_id === me ? 'you' : receiver?.name || 'the receiver'}.
+          </div>
+        ) : (
+          <div className="info section">Everyone has paid this round.</div>
+        )
       )}
 
       {viewing ? <ReceiptViewer path={viewing.path} title={viewing.title} onClose={() => setViewing(null)} /> : null}

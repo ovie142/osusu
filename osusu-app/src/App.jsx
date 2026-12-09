@@ -8,6 +8,7 @@ import Circle from './pages/Circle.jsx';
 import History from './pages/History.jsx';
 import Join from './pages/Join.jsx';
 import Profile from './pages/Profile.jsx';
+import Terms from './pages/Terms.jsx';
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -50,6 +51,7 @@ export default function App() {
     return (
       <Routes>
         <Route path="/join/:code" element={<Join session={null} />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<Auth />} />
       </Routes>
     );
@@ -63,6 +65,7 @@ export default function App() {
       <Route path="/c/:id/history" element={<History session={session} />} />
       <Route path="/join/:code" element={<Join session={session} />} />
       <Route path="/profile" element={<Profile session={session} />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

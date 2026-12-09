@@ -141,3 +141,11 @@ code { background: #E8EFEA; padding: 1px 5px; border-radius: 4px; }
 .sheet { background: #fff; border-radius: 18px; padding: 16px; width: 100%; max-width: 520px; max-height: 90vh;
   overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .receipt-img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); background: #F1F4F0; }
+
+/* update 3 */
+.center-text { text-align: center; display: block; }
+.h3 { margin: 6px 0 0; font-size: 15px; font-weight: 700; }
+.legal p { margin: 0; line-height: 1.55; }
+.legal .facts li { line-height: 1.5; }
+.install-hint { display: flex; flex-direction: column; gap: 8px; border-color: #CFE3D6; background: #F3F9F5; }
+.install-hint .btn { align-self: flex-start; }

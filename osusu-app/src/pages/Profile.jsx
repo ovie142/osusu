@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase, errorText } from '../lib/supabase.js';
 import { TopBar, ErrorNote } from '../components/ui.jsx';
 
@@ -50,6 +51,9 @@ export default function Profile({ session }) {
           <input value={handle} onChange={(e) => setHandle(e.target.value)} maxLength={120}
             placeholder="e.g. Zelle: 325-555-0100 or Cash App: $yourname" />
         </label>
+        {handle.trim() && !/[a-z]/i.test(handle) ? (
+          <div className="note-warn small">Add which app this is for, e.g. <strong>Zelle: {handle.trim()}</strong>, so members know how to pay you.</div>
+        ) : null}
         <div className="muted small">Members of your circles see this when it's your turn to receive.</div>
         <button className="btn primary" disabled={busy}>Save</button>
       </form>
@@ -64,6 +68,7 @@ export default function Profile({ session }) {
       </form>
 
       <button className="btn outline section" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <Link to="/terms" className="small muted center-text">Terms of use and privacy</Link>
     </div>
   );
 }

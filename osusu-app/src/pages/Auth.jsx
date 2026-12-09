@@ -85,6 +85,10 @@ export default function Auth({ inviteNote }) {
           ) : null}
         </div>
       </form>
+      <p className="small muted center-text">
+        By creating an account you agree to the <a href="/terms">terms of use and privacy policy</a>.
+        Osusu keeps a shared record of payments. It never holds or moves money.
+      </p>
     </div>
   );
 }
