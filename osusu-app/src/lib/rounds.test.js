@@ -40,3 +40,18 @@ assert.equal(formatDate('2027-12-15'), 'Dec 15');
 assert.equal(initials('grace adeyemi'), 'GA');
 assert.equal(initials(''), '?');
 console.log('rounds: all tests passed');
+
+// ---------- currencies (update 6) ----------
+import { money as m2, moneyList, currencyInfo, CURRENCIES } from './rounds.js';
+assert.equal(m2(50000, 'NGN'), '₦50,000');
+assert.equal(m2(500, 'GHS'), 'GH₵500');
+assert.equal(m2(150.5, 'GBP'), '£150.50');
+assert.equal(m2(25000, 'XAF'), 'FCFA 25,000');
+assert.equal(m2(50, 'CAD'), 'CA$50');
+assert.equal(m2(50), '$50');
+assert.equal(m2(50, 'ZZZ'), '$50', 'unknown code falls back to USD');
+assert.equal(moneyList({ NGN: 450000, USD: 1200, GBP: 0 }), '$1,200 · ₦450,000');
+assert.equal(moneyList({}), '$0');
+assert.equal(currencyInfo('KES').name, 'Kenyan shilling');
+assert.equal(new Set(CURRENCIES.map((c) => c.code)).size, CURRENCIES.length);
+console.log('currency: all tests passed');

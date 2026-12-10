@@ -100,7 +100,7 @@ export default function History() {
             <span><span className="cell owes" /> Not due yet</span>
             <span><span className="cell receiver">★</span> Their turn</span>
           </div>
-          <div className="muted small">Each payout is {money(circle.amount * circle.size)}. "On time" counts payments reported by the due date.</div>
+          <div className="muted small">Each payout is {money(circle.amount * circle.size, circle.currency)}. "On time" counts payments reported by the due date.</div>
         </>
       ) : null}
     </div>

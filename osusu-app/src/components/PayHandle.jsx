@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, errorText } from '../lib/supabase.js';
+import { currencyInfo } from '../lib/rounds.js';
 
 // Loads the signed-in member's "how to pay me" and lets a screen save it.
 export function usePayHandle() {
@@ -29,13 +30,13 @@ export function usePayHandle() {
 }
 
 // The field shown when a member has no payment details yet.
-export function PayHandleField({ value, onChange }) {
+export function PayHandleField({ value, onChange, currency = 'USD' }) {
   return (
     <div className="stack">
       <label className="field">
         <span>How members pay you (needed to join)</span>
         <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={120} required
-          placeholder="e.g. Zelle: 325-555-0100 or Cash App: $yourname" />
+          placeholder={`e.g. ${currencyInfo(currency).hint}`} />
       </label>
       <div className="muted small">Members see this when it's your turn to receive. You can change it later in your profile.</div>
     </div>

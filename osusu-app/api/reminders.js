@@ -2,7 +2,7 @@
 // An admin can also run it from the dashboard: ?test=1 sends a test email to the admin,
 // ?dry=1 lists what would be sent without sending.
 import { planReminders, todayIn } from './_lib/plan.js';
-import { isCron, currentUser, missingEnv, rpc, sendAll, sendOne } from './_lib/server.js';
+import { isCron, checkUser, missingEnv, rpc, sendAll, sendOne } from './_lib/server.js';
 
 export default async function handler(req, res) {
   const missing = missingEnv();
@@ -11,9 +11,10 @@ export default async function handler(req, res) {
   try {
     let admin = null;
     if (!isCron(req)) {
-      const user = await currentUser(req);
-      if (!user || !(await rpc('server_is_admin', { p_user: user.id }))) {
-        return res.status(401).json({ error: 'Not allowed' });
+      const { user, reason } = await checkUser(req);
+      if (!user) return res.status(401).json({ error: reason });
+      if (!(await rpc('server_is_admin', { p_user: user.id }))) {
+        return res.status(403).json({ error: `${user.email} is not an admin. Run the admin SQL line for this email.` });
       }
       admin = user;
     }

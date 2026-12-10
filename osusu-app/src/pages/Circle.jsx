@@ -84,7 +84,7 @@ export default function Circle({ session }) {
   const header = (
     <TopBar back="/" title={circle.name}
       sub={<>
-        {money(circle.amount)} {FREQ_LABEL[circle.frequency]} · {circle.size} members
+        {money(circle.amount, circle.currency)} {FREQ_LABEL[circle.frequency]} · {circle.size} members
         <br />Organized by {isOrganizer ? 'you' : organizer?.name || 'a member'}
       </>} />
   );
@@ -101,6 +101,10 @@ export default function Circle({ session }) {
               p_circle: id, p_name: v.name, p_amount: v.amount, p_frequency: v.frequency, p_size: v.size, p_start_date: v.start_date,
             });
             if (error) return errorText(error);
+            if (v.currency !== circle.currency) {
+              const { error: e2 } = await supabase.rpc('set_circle_currency', { p_circle: id, p_currency: v.currency });
+              if (e2) return errorText(e2);
+            }
             setEditing(false); reload();
             return null;
           }} />
@@ -112,7 +116,7 @@ export default function Circle({ session }) {
   if (!circle.started) {
     const link = `${origin}/join/${circle.invite_code}`;
     const full = members.length === circle.size;
-    const inviteText = `Join "${circle.name}" on Osusu: ${money(circle.amount)} ${FREQ_LABEL[circle.frequency]}, payout ${money(circle.amount * circle.size)}. ${link}`;
+    const inviteText = `Join "${circle.name}" on Osusu: ${money(circle.amount, circle.currency)} ${FREQ_LABEL[circle.frequency]}, payout ${money(circle.amount * circle.size, circle.currency)}. ${link}`;
     return (
       <div className="page">
         {header}
@@ -253,7 +257,7 @@ export default function Circle({ session }) {
     await act(() => supabase.rpc('create_replacement', { p_circle: id, p_user: m.user_id }), () => { loadReplacements(); reload(); });
   }
 
-  const reminder = `Osusu reminder for "${circle.name}": round ${round} (${money(circle.amount)}) ${due < today ? 'was' : 'is'} due ${formatDate(due)}. ` +
+  const reminder = `Osusu reminder for "${circle.name}": round ${round} (${money(circle.amount, circle.currency)}) ${due < today ? 'was' : 'is'} due ${formatDate(due)}. ` +
     `Pay ${receiver?.name || 'the receiver'}${receiver?.pay_handle ? ` (${receiver.pay_handle})` : ''}. ` +
     `Still to pay: ${unpaid.map((x) => x.m.name).join(', ')}. Mark it in the app: ${origin}/c/${id}`;
 
@@ -271,7 +275,7 @@ export default function Circle({ session }) {
           </div>
           <span>{due < today ? 'Was due' : 'Due'} {formatDate(due)}</span>
         </div>
-        <div className="big">{money(paidCount * circle.amount)} <span className="of">of {money(pot)}</span></div>
+        <div className="big">{money(paidCount * circle.amount, circle.currency)} <span className="of">of {money(pot, circle.currency)}</span></div>
         <div className="bar light"><div style={{ width: `${(paidCount / circle.size) * 100}%` }} /></div>
         <div className="small">
           {paidCount} paid · {unpaid.length} still owe{lateCount ? ` (${lateCount} late)` : ''}{pendingCount ? ` · ${pendingCount} waiting to confirm` : ''}
@@ -284,7 +288,7 @@ export default function Circle({ session }) {
             <Avatar name={receiver.name} tone="gold" />
             <div className="grow">
               <div className="muted small">{round === cur.round ? 'This round goes to' : `Round ${round} goes to`}</div>
-              <div className="strong">{receiver.user_id === me ? 'You' : receiver.name} · {money(pot)}</div>
+              <div className="strong">{receiver.user_id === me ? 'You' : receiver.name} · {money(pot, circle.currency)}</div>
               <div className="small">{receiver.pay_handle ? `Pay: ${receiver.pay_handle}` : 'No payment details yet'}</div>
             </div>
           </div>
@@ -304,7 +308,7 @@ export default function Circle({ session }) {
       ) : null}
 
       {meRow && (myStatus === 'owes' || myStatus === 'late') ? (
-        <ReportPayment busy={busy} amount={money(circle.amount)} receiver={receiver?.name} late={myStatus === 'late'}
+        <ReportPayment busy={busy} amount={money(circle.amount, circle.currency)} receiver={receiver?.name} late={myStatus === 'late'}
           onReport={reportPayment} />
       ) : null}
       {myStatus === 'pending' && myPayment ? (
@@ -380,12 +384,12 @@ export default function Circle({ session }) {
                   onClick={() => act(() => supabase.rpc('confirm_payment', { p_payment: p.id }), () => { notify({ type: 'confirmed', circle_id: id, round: p.round }); reload(); })}>Confirm</button>
               ) : canConfirm && (s === 'owes' || s === 'late') && m.user_id !== me ? (
                 <div className="stack-xs">
-                  <StatusChip status={s} amount={money(circle.amount)} />
+                  <StatusChip status={s} amount={money(circle.amount, circle.currency)} />
                   <button className="btn sm outline" disabled={busy}
                     onClick={() => { if (window.confirm(`Mark ${m.name} as paid for round ${round}?`)) act(() => supabase.rpc('record_payment', { p_circle: id, p_round: round, p_payer: m.user_id }), () => { notify({ type: 'confirmed', circle_id: id, round }); reload(); }); }}>Mark paid</button>
                 </div>
               ) : (
-                <StatusChip status={s} amount={money(circle.amount)} />
+                <StatusChip status={s} amount={money(circle.amount, circle.currency)} />
               )}
             </div>
           );

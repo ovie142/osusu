@@ -3,24 +3,26 @@ import { createClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { buildEmail } from './emails.js';
 
+// Settings pasted into Vercel sometimes carry a stray space or line break.
+const env = (k) => (process.env[k] || '').trim();
+
 export const APP_URL = (process.env.APP_URL || 'https://www.osusumadam.com').replace(/\/$/, '');
 const FROM = process.env.EMAIL_FROM || 'Osusu <no-reply@osusumadam.com>';
 const REPLY_TO = process.env.EMAIL_REPLY_TO || 'admin@osusumadam.com';
 
 export function missingEnv() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   return [
-    !url && 'SUPABASE_URL',
-    !process.env.SUPABASE_SECRET_KEY && 'SUPABASE_SECRET_KEY',
-    !process.env.RESEND_API_KEY && 'RESEND_API_KEY',
-    !process.env.CRON_SECRET && 'CRON_SECRET',
+    !(env('SUPABASE_URL') || env('VITE_SUPABASE_URL')) && 'SUPABASE_URL',
+    !env('SUPABASE_SECRET_KEY') && 'SUPABASE_SECRET_KEY',
+    !env('RESEND_API_KEY') && 'RESEND_API_KEY',
+    !env('CRON_SECRET') && 'CRON_SECRET',
   ].filter(Boolean);
 }
 
 let client;
 export function db() {
   if (!client) {
-    client = createClient(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
+    client = createClient(env('SUPABASE_URL') || env('VITE_SUPABASE_URL'), env('SUPABASE_SECRET_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
@@ -46,21 +48,32 @@ function sameText(a, b) {
 }
 
 export function isCron(req) {
-  return Boolean(process.env.CRON_SECRET) && sameText(bearer(req), process.env.CRON_SECRET);
+  return Boolean(env('CRON_SECRET')) && sameText(bearer(req), env('CRON_SECRET'));
 }
 
 // The signed-in Osusu user, from the token the app sends. Null if not signed in.
 export async function currentUser(req) {
+  return (await checkUser(req)).user;
+}
+
+// Same, with the reason when it fails (shown to the admin so problems are easy to fix).
+export async function checkUser(req) {
   const token = bearer(req);
-  if (!token) return null;
+  if (!token) return { user: null, reason: 'No sign-in was sent. Sign out and sign in again.' };
   const { data, error } = await db().auth.getUser(token);
-  return error ? null : data.user;
+  if (!error) return { user: data.user, reason: '' };
+  const msg = String(error.message || error);
+  console.error('getUser failed:', error.status, msg);
+  if (/api key|apikey|unauthorized|invalid.*key/i.test(msg) || error.status === 401 && !/jwt|token|session/i.test(msg)) {
+    return { user: null, reason: `Supabase refused the secret key (${msg}). Copy SUPABASE_SECRET_KEY again from Supabase -> API Keys into Vercel, then redeploy.` };
+  }
+  return { user: null, reason: `Couldn't confirm your sign-in (${msg}). Sign out, sign in again and retry.` };
 }
 
 // ---------- unsubscribe links ----------
 
 export function unsubToken(userId) {
-  return createHmac('sha256', process.env.CRON_SECRET || '').update('unsub:' + userId).digest('hex').slice(0, 32);
+  return createHmac('sha256', env('CRON_SECRET')).update('unsub:' + userId).digest('hex').slice(0, 32);
 }
 export function checkUnsubToken(userId, token) {
   return Boolean(userId && token) && sameText(unsubToken(userId), token);
@@ -83,7 +96,7 @@ function toMessage(e) {
 async function resendBatch(messages) {
   const res = await fetch('https://api.resend.com/emails/batch', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${env('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(messages),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 300)}`);

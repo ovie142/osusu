@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { money, dueDate, formatDate, todayISO } from '../lib/rounds.js';
+import { money, dueDate, formatDate, todayISO, CURRENCIES, currencyInfo } from '../lib/rounds.js';
 import { ErrorNote } from './ui.jsx';
 
 const FREQS = [['weekly', 'Weekly'], ['biweekly', 'Every 2 weeks'], ['monthly', 'Monthly']];
 
 // Shared by "Start a circle" and "Edit circle".
-export default function CircleForm({ initial, submitLabel, busyLabel, onSubmit, onCancel, minSize = 2 }) {
+export default function CircleForm({ initial, submitLabel, busyLabel, onSubmit, onCancel, onCurrencyChange, minSize = 2 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(String(initial?.amount ?? '200'));
   const [size, setSize] = useState(String(initial?.size ?? '10'));
   const [frequency, setFrequency] = useState(initial?.frequency ?? 'monthly');
   const [start, setStart] = useState(initial?.start_date ?? todayISO());
+  const [currency, setCurrency] = useState(initial?.currency ?? 'USD');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -23,7 +24,7 @@ export default function CircleForm({ initial, submitLabel, busyLabel, onSubmit, 
     e.preventDefault();
     if (!valid) return;
     setBusy(true); setError('');
-    const err = await onSubmit({ name: name.trim(), amount: amt, size: n, frequency, start_date: start });
+    const err = await onSubmit({ name: name.trim(), amount: amt, size: n, frequency, start_date: start, currency });
     setBusy(false);
     if (err) setError(err);
   }
@@ -34,9 +35,15 @@ export default function CircleForm({ initial, submitLabel, busyLabel, onSubmit, 
         <span>Circle name</span>
         <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} placeholder="Family Circle" />
       </label>
+      <label className="field">
+        <span>Currency</span>
+        <select value={currency} onChange={(e) => { setCurrency(e.target.value); onCurrencyChange?.(e.target.value); }}>
+          {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.symbol.trim()} · {c.name} ({c.code})</option>)}
+        </select>
+      </label>
       <div className="row gap">
         <label className="field grow">
-          <span>Each person pays ($)</span>
+          <span>Each person pays ({currencyInfo(currency).symbol.trim()})</span>
           <input type="number" inputMode="decimal" min="1" step="0.01" value={amount}
             onChange={(e) => setAmount(e.target.value)} required />
         </label>
@@ -66,7 +73,7 @@ export default function CircleForm({ initial, submitLabel, busyLabel, onSubmit, 
 
       {valid ? (
         <div className="card pad small">
-          Each payout is <strong>{money(amt * n)}</strong>. The circle runs {n} rounds, from{' '}
+          Each payout is <strong>{money(amt * n, currency)}</strong>. The circle runs {n} rounds, from{' '}
           {formatDate(start, true)} to {formatDate(dueDate(start, frequency, n), true)}.
         </div>
       ) : null}

@@ -19,7 +19,7 @@ function content(e, appUrl) {
       `This is a test email from the Osusu reminder system. If you can read this, reminders are working.`] };
   }
   const c = e.circle;
-  const amt = money(c.amount);
+  const amt = money(c.amount, c.currency);
   const day = formatDate(e.due, true);
   const link = `${appUrl}/c/${c.id}`;
   const name = first(e.to.name);
@@ -60,7 +60,7 @@ function content(e, appUrl) {
     case 'pot_ready':
       return { subject: `${c.name}: your pot is complete`, button, lines: [
         `Hi ${name},`,
-        `Every payment for round ${e.round} of ${c.name} is confirmed. Your pot of ${money(c.amount * c.size)} should now be complete.`,
+        `Every payment for round ${e.round} of ${c.name} is confirmed. Your pot of ${money(c.amount * c.size, c.currency)} should now be complete.`,
         `Once you've checked, tap "I received the pot" in Osusu.`] };
     default:
       throw new Error('Unknown email kind ' + e.kind);

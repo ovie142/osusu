@@ -62,8 +62,8 @@ export default function Join({ session }) {
             <div className="note-warn small">You're invited to take <strong>{preview.replacing_name}</strong>'s place in this circle, including their turn to receive the pot.</div>
           ) : null}
           <ul className="facts">
-            <li>Each member pays <strong>{money(preview.amount)}</strong> {FREQ_LABEL[preview.frequency]}</li>
-            <li>Each payout is <strong>{money(preview.amount * preview.size)}</strong></li>
+            <li>Each member pays <strong>{money(preview.amount, preview.currency)}</strong> {FREQ_LABEL[preview.frequency]}</li>
+            <li>Each payout is <strong>{money(preview.amount * preview.size, preview.currency)}</strong></li>
             <li>First payment due {formatDate(preview.start_date, true)}</li>
             {preview.replacing_name ? null : <li>{preview.members} of {preview.size} members have joined</li>}
           </ul>
@@ -76,7 +76,7 @@ export default function Join({ session }) {
               {preview.started ? 'This circle has already started.' : 'This circle is full.'} If you're already a member, open it below.
             </div>
           ) : null}
-          {needHandle ? <PayHandleField value={handle} onChange={setHandle} /> : null}
+          {needHandle ? <PayHandleField value={handle} onChange={setHandle} currency={preview.currency} /> : null}
           <button className="btn primary" onClick={join} disabled={busy || (joining && !pay.loaded)}>
             {busy ? 'Opening…' : preview.replacing_name ? 'Take this place'
               : preview.started || preview.members >= preview.size ? 'Open circle' : 'Join this circle'}

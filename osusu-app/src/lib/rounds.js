@@ -35,12 +35,40 @@ export function formatDate(iso, withYear = false) {
   return `${MONTHS[m - 1]} ${d}${withYear ? `, ${y}` : ''}`;
 }
 
-export function money(n) {
+// Currencies a circle can use. Symbols are fixed here (not left to the browser) so every
+// phone, email and WhatsApp message shows the same thing. Add a country by adding a line.
+export const CURRENCIES = [
+  { code: 'USD', symbol: '$', name: 'US dollar', hint: 'Zelle: 325-555-0100 or Cash App: $yourname' },
+  { code: 'NGN', symbol: '₦', name: 'Nigerian naira', hint: 'Opay: 0812 345 6789 or GTBank 0123456789 – Your Name' },
+  { code: 'GHS', symbol: 'GH₵', name: 'Ghanaian cedi', hint: 'MTN MoMo: 024 123 4567 – Your Name' },
+  { code: 'GBP', symbol: '£', name: 'British pound', hint: 'Monzo / bank: 12-34-56 12345678 – Your Name' },
+  { code: 'EUR', symbol: '€', name: 'Euro', hint: 'IBAN DE12 3456 … – Your Name' },
+  { code: 'CAD', symbol: 'CA$', name: 'Canadian dollar', hint: 'Interac e-Transfer: you@email.com' },
+  { code: 'KES', symbol: 'KSh ', name: 'Kenyan shilling', hint: 'M-Pesa: 0712 345 678 – Your Name' },
+  { code: 'XAF', symbol: 'FCFA ', name: 'Central African CFA franc', hint: 'MTN MoMo / Orange Money: 6 77 12 34 56' },
+  { code: 'XOF', symbol: 'CFA ', name: 'West African CFA franc', hint: 'Orange Money / Wave: 77 123 45 67' },
+  { code: 'ZAR', symbol: 'R', name: 'South African rand', hint: 'Bank / eWallet: 082 123 4567 – Your Name' },
+];
+const BY_CODE = Object.fromEntries(CURRENCIES.map((c) => [c.code, c]));
+export const currencyInfo = (code) => BY_CODE[code] || BY_CODE.USD;
+
+// money(50) -> "$50", money(50000, 'NGN') -> "₦50,000", money(150.5, 'GBP') -> "£150.50"
+export function money(n, code = 'USD') {
   const v = Number(n);
-  return '$' + v.toLocaleString('en-US', {
+  const num = Math.abs(v).toLocaleString('en-US', {
     minimumFractionDigits: Number.isInteger(v) ? 0 : 2,
     maximumFractionDigits: 2,
   });
+  return (v < 0 ? '-' : '') + currencyInfo(code).symbol + num;
+}
+
+// Totals in several currencies can't be added together: { USD: 100, NGN: 50000 } -> "$100 · ₦50,000"
+export function moneyList(totals, empty = '$0') {
+  const parts = Object.entries(totals || {})
+    .filter(([, v]) => Number(v) !== 0)
+    .sort(([a], [b]) => (a === 'USD' ? -1 : b === 'USD' ? 1 : a.localeCompare(b)))
+    .map(([code, v]) => money(v, code));
+  return parts.length ? parts.join(' · ') : empty;
 }
 
 // Status of one member in one round.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, errorText } from '../lib/supabase.js';
 import {
-  currentRound, dueDate, formatDate, money, memberStatus, paymentFor, paidLate, FREQ_LABEL, todayISO,
+  currentRound, dueDate, formatDate, money, moneyList, memberStatus, paymentFor, paidLate, FREQ_LABEL, todayISO,
 } from '../lib/rounds.js';
 import { TopBar, ErrorNote } from '../components/ui.jsx';
 
@@ -79,7 +79,7 @@ function Overview() {
         <Stat label="Circles running" value={data.circles_running} note={`${data.circles_waiting} waiting to start`} />
         <Stat label="Payments reported" value={data.payments} note={`+${data.payments_7d} this week`} />
         <Stat label="Waiting to confirm" value={data.payments_pending} />
-        <Stat label="Money confirmed" value={money(data.money_confirmed)} note="paid between members" />
+        <Stat label="Money confirmed" value={data.money_by_currency ? moneyList(data.money_by_currency) : money(data.money_confirmed)} note="paid between members" />
         <Stat label="Pots received" value={data.pots_received} />
         <Stat label="Receipts uploaded" value={data.receipts} />
         <Stat label="Blocked accounts" value={data.blocked} />
@@ -208,7 +208,7 @@ function Circles({ onOpen }) {
             <div className="grow">
               <div className="strong">{c.name}</div>
               <div className="muted small">
-                {money(c.amount)} {FREQ_LABEL[c.frequency]} · {c.members}/{c.size} members · by {c.organizer_name || 'unknown'}
+                {money(c.amount, c.currency)} {FREQ_LABEL[c.frequency]} · {c.members}/{c.size} members · by {c.organizer_name || 'unknown'}
               </div>
             </div>
             <div className="stack-xs">
@@ -253,7 +253,7 @@ function CircleDetail({ id, onBack }) {
       <section className="card pad stack">
         <h2 className="h2">{circle.name}</h2>
         <div className="muted small">
-          {money(circle.amount)} {FREQ_LABEL[circle.frequency]} · {members.length}/{circle.size} members · payout {money(circle.amount * circle.size)}
+          {money(circle.amount, circle.currency)} {FREQ_LABEL[circle.frequency]} · {members.length}/{circle.size} members · payout {money(circle.amount * circle.size, circle.currency)}
         </div>
         <div className="muted small">
           {circle.started ? (cur.finished ? 'Finished' : `Round ${cur.round} of ${circle.size}`) : 'Not started'} ·

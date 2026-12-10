@@ -50,7 +50,7 @@ export default function Profile({ session, isAdmin }) {
         <label className="field">
           <span>How members pay you</span>
           <input value={handle} onChange={(e) => setHandle(e.target.value)} maxLength={120}
-            placeholder="e.g. Zelle: 325-555-0100 or Cash App: $yourname" />
+            placeholder="e.g. Zelle: 325-555-0100, Opay: 0812 345 6789 or MoMo: 024 123 4567" />
         </label>
         {handle.trim() && !/[a-z]/i.test(handle) ? (
           <div className="note-warn small">Add which app this is for, e.g. <strong>Zelle: {handle.trim()}</strong>, so members know how to pay you.</div>

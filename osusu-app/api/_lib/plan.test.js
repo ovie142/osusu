@@ -61,3 +61,7 @@ const evil = buildEmail({ ...planReminders(base, '2026-12-06')[0], circle: { ...
 assert.ok(!evil.html.includes('<script>'), 'escapes names');
 console.log(buildEmail(planReminders(base, '2026-12-06')[0], opts).text);
 console.log('\nall plan/email tests passed');
+// currency shows in emails
+const naira = buildEmail({ ...planReminders(base, '2026-12-06')[0], circle: { ...C, amount: 50000, currency: 'NGN' } }, opts);
+assert.ok(naira.subject.includes('₦50,000') && naira.text.includes('₦50,000') && !naira.text.includes('$'), naira.subject);
+console.log('currency email ok');

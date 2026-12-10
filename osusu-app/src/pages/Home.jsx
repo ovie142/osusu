@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, errorText } from '../lib/supabase.js';
-import { currentRound, dueDate, formatDate, money, memberStatus, withLate, FREQ_LABEL, todayISO } from '../lib/rounds.js';
+import { currentRound, dueDate, formatDate, money, moneyList, memberStatus, withLate, FREQ_LABEL, todayISO } from '../lib/rounds.js';
 import { StatusChip, ErrorNote } from '../components/ui.jsx';
 import InstallHint from '../components/InstallHint.jsx';
 
@@ -52,7 +52,11 @@ export default function Home({ session, isAdmin }) {
     return () => { alive = false; };
   }, [me]);
 
-  const owed = (rows || []).filter((r) => r.myStatus === 'owes' || r.myStatus === 'late').reduce((s, r) => s + Number(r.circle.amount), 0);
+  // Owed amounts are kept per currency: naira and dollars can't be added together.
+  const owed = (rows || []).filter((r) => r.myStatus === 'owes' || r.myStatus === 'late').reduce((t, r) => {
+    const k = r.circle.currency || 'USD';
+    return { ...t, [k]: (t[k] || 0) + Number(r.circle.amount) };
+  }, {});
   const today = todayISO();
   const nextPayout = (rows || []).map((r) => r.myPayout).filter(Boolean).sort()[0];
 
@@ -74,7 +78,7 @@ export default function Home({ session, isAdmin }) {
 
       <section className="hero">
         <div className="small dim">You owe right now</div>
-        <div className="big">{money(owed)}</div>
+        <div className="big">{moneyList(owed)}</div>
         <div className="row gap">
           <div className="tile">
             <div className="small dim">Active circles</div>
@@ -106,14 +110,14 @@ export default function Home({ session, isAdmin }) {
               </div>
             </div>
             <div className="muted small">
-              {money(circle.amount)} {FREQ_LABEL[circle.frequency]} · payout {money(circle.amount * circle.size)}
+              {money(circle.amount, circle.currency)} {FREQ_LABEL[circle.frequency]} · payout {money(circle.amount * circle.size, circle.currency)}
             </div>
             {circle.started ? (
               <>
                 <div className="bar"><div style={{ width: `${(paidCount / circle.size) * 100}%` }} /></div>
                 <div className="row between">
                   <div className="muted small">{paidCount} of {circle.size} paid this round</div>
-                  {myStatus ? <StatusChip status={myStatus} amount={money(circle.amount)} /> : null}
+                  {myStatus ? <StatusChip status={myStatus} amount={money(circle.amount, circle.currency)} /> : null}
                 </div>
               </>
             ) : (
