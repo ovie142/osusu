@@ -41,3 +41,19 @@ export async function loadCircle(id) {
   }));
   return { circle: c.data, members, payments: p.data, notes: n.data, payouts: o.data };
 }
+
+// Asks the server to email alerts (payment reported / pot complete). Never blocks the app:
+// if email isn't set up or the request fails, nothing changes on screen.
+export async function notify(body) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch('/api/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      keepalive: true,
+    });
+  } catch { /* alerts are best-effort */ }
+}

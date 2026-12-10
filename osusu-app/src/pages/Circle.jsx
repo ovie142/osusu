@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { supabase, errorText, loadCircle } from '../lib/supabase.js';
+import { supabase, errorText, loadCircle, notify } from '../lib/supabase.js';
 import {
   currentRound, dueDate, formatDate, money, memberStatus, memberIds, paymentFor, withLate, FREQ_LABEL, todayISO,
 } from '../lib/rounds.js';
@@ -159,6 +159,15 @@ export default function Circle({ session }) {
           ))}
         </div>
 
+        {members.some((m) => !m.pay_handle) ? (
+          <div className="note-warn small section">
+            {members.filter((m) => !m.pay_handle).map((m) => m.user_id === me ? 'You' : m.name).join(', ')}{' '}
+            {members.filter((m) => !m.pay_handle).length === 1 && !members.some((m) => !m.pay_handle && m.user_id === me) ? "hasn't" : "haven't"} added how to get paid.
+            Members need this so others know where to send money on their turn.
+            {members.some((m) => !m.pay_handle && m.user_id === me) ? <> <Link to="/profile">Add yours</Link>.</> : null}
+          </div>
+        ) : null}
+
         {isOrganizer ? (
           <div className="stack section">
             <button className="btn primary" disabled={!full || busy}
@@ -203,9 +212,11 @@ export default function Circle({ session }) {
     let path = null;
     try {
       if (file) path = await uploadReceipt(id, round, me, file);
-      const { error: err } = await supabase.from('payments')
-        .insert({ circle_id: id, round, payer_id: me, method, note: note || null, receipt_path: path });
+      const { data: row, error: err } = await supabase.from('payments')
+        .insert({ circle_id: id, round, payer_id: me, method, note: note || null, receipt_path: path })
+        .select('id').single();
       if (err) { await removeReceipt(path); throw err; }
+      notify({ type: 'reported', circle_id: id, payment_id: row.id });
       reload();
     } catch (e) {
       setActionError(errorText(e));
@@ -366,12 +377,12 @@ export default function Circle({ session }) {
               </div>
               {canConfirm && s === 'pending' && m.user_id !== me ? (
                 <button className="btn sm primary" disabled={busy}
-                  onClick={() => act(() => supabase.rpc('confirm_payment', { p_payment: p.id }))}>Confirm</button>
+                  onClick={() => act(() => supabase.rpc('confirm_payment', { p_payment: p.id }), () => { notify({ type: 'confirmed', circle_id: id, round: p.round }); reload(); })}>Confirm</button>
               ) : canConfirm && (s === 'owes' || s === 'late') && m.user_id !== me ? (
                 <div className="stack-xs">
                   <StatusChip status={s} amount={money(circle.amount)} />
                   <button className="btn sm outline" disabled={busy}
-                    onClick={() => { if (window.confirm(`Mark ${m.name} as paid for round ${round}?`)) act(() => supabase.rpc('record_payment', { p_circle: id, p_round: round, p_payer: m.user_id })); }}>Mark paid</button>
+                    onClick={() => { if (window.confirm(`Mark ${m.name} as paid for round ${round}?`)) act(() => supabase.rpc('record_payment', { p_circle: id, p_round: round, p_payer: m.user_id }), () => { notify({ type: 'confirmed', circle_id: id, round }); reload(); }); }}>Mark paid</button>
                 </div>
               ) : (
                 <StatusChip status={s} amount={money(circle.amount)} />

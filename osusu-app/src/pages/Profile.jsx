@@ -7,15 +7,16 @@ export default function Profile({ session, isAdmin }) {
   const me = session.user.id;
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
+  const [reminders, setReminders] = useState(true);
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    supabase.from('profiles').select('full_name, pay_handle').eq('id', me).maybeSingle().then(({ data, error }) => {
+    supabase.from('profiles').select('full_name, pay_handle, email_reminders').eq('id', me).maybeSingle().then(({ data, error }) => {
       if (error) setError(errorText(error));
-      else if (data) { setName(data.full_name || ''); setHandle(data.pay_handle || ''); }
+      else if (data) { setName(data.full_name || ''); setHandle(data.pay_handle || ''); setReminders(data.email_reminders !== false); }
     });
   }, [me]);
 
@@ -23,7 +24,7 @@ export default function Profile({ session, isAdmin }) {
     e.preventDefault();
     setBusy(true); setError(''); setMsg('');
     const { error } = await supabase.from('profiles')
-      .update({ full_name: name.trim(), pay_handle: handle.trim() || null }).eq('id', me);
+      .update({ full_name: name.trim(), pay_handle: handle.trim() || null, email_reminders: reminders }).eq('id', me);
     setBusy(false);
     if (error) setError(errorText(error)); else setMsg('Saved.');
   }
@@ -54,7 +55,11 @@ export default function Profile({ session, isAdmin }) {
         {handle.trim() && !/[a-z]/i.test(handle) ? (
           <div className="note-warn small">Add which app this is for, e.g. <strong>Zelle: {handle.trim()}</strong>, so members know how to pay you.</div>
         ) : null}
-        <div className="muted small">Members of your circles see this when it's your turn to receive.</div>
+        <div className="muted small">Members of your circles see this when it's your turn to receive. You need it to join a circle.</div>
+        <label className="check">
+          <input type="checkbox" checked={reminders} onChange={(e) => setReminders(e.target.checked)} />
+          <span>Email me payment reminders and alerts</span>
+        </label>
         <button className="btn primary" disabled={busy}>Save</button>
       </form>
 

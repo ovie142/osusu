@@ -5,6 +5,7 @@ import { money, FREQ_LABEL, formatDate } from '../lib/rounds.js';
 import { PENDING_JOIN } from '../lib/supabase.js';
 import Auth from './Auth.jsx';
 import { TopBar, ErrorNote } from '../components/ui.jsx';
+import { usePayHandle, PayHandleField } from '../components/PayHandle.jsx';
 
 export default function Join({ session }) {
   const { code } = useParams();
@@ -12,6 +13,8 @@ export default function Join({ session }) {
   const [preview, setPreview] = useState(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const pay = usePayHandle();
+  const [handle, setHandle] = useState('');
 
   useEffect(() => {
     if (!session) {
@@ -29,8 +32,16 @@ export default function Join({ session }) {
     return <Auth inviteNote="You've been invited to a savings circle on Osusu. Create an account or sign in to see it and join." />;
   }
 
+  // Joining (or taking a place) needs payment details; opening a circle you're already in doesn't.
+  const joining = preview && (preview.replacing_name || !(preview.started || preview.members >= preview.size));
+  const needHandle = Boolean(joining && pay.missing);
+
   async function join() {
     setBusy(true); setError('');
+    if (needHandle) {
+      const msg = await pay.save(handle);
+      if (msg) { setBusy(false); setError(msg); return; }
+    }
     const { data, error } = await supabase.rpc('join_circle', { p_code: code });
     setBusy(false);
     if (error) setError(errorText(error));
@@ -65,7 +76,8 @@ export default function Join({ session }) {
               {preview.started ? 'This circle has already started.' : 'This circle is full.'} If you're already a member, open it below.
             </div>
           ) : null}
-          <button className="btn primary" onClick={join} disabled={busy}>
+          {needHandle ? <PayHandleField value={handle} onChange={setHandle} /> : null}
+          <button className="btn primary" onClick={join} disabled={busy || (joining && !pay.loaded)}>
             {busy ? 'Opening…' : preview.replacing_name ? 'Take this place'
               : preview.started || preview.members >= preview.size ? 'Open circle' : 'Join this circle'}
           </button>

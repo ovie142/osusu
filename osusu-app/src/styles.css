@@ -162,3 +162,11 @@ code { background: #E8EFEA; padding: 1px 5px; border-radius: 4px; }
 .rowbtn { width: 100%; background: none; border: 0; border-bottom: 1px solid #EEF1EC; text-align: left; cursor: pointer; font: inherit; color: inherit; }
 .rowbtn:hover { background: #F7FAF8; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- update 5: reminders ---------- */
+.section-tight { margin-bottom: 12px; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--green); }
+.health-note { margin-top: 6px; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.admin-result { white-space: pre-wrap; font-size: 13px; }

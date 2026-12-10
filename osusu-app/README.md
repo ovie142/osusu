@@ -23,6 +23,7 @@ Members still pay each round's receiver directly, by Zelle, Cash App, Venmo, ban
 - **Terms and privacy page:** at `/terms`, linked from sign-up and the profile page. Put your contact email in `src/pages/Terms.jsx`.
 - **Home-screen install:** a tip on the home screen shows how to add Osusu to a phone like an app.
 - **Admin dashboard** (owner only, at `/admin`): overview numbers, late payments, every circle with its payment grid, every user, and blocking. Make yourself an admin with the line at the end of `update-4.sql`.
+- **Reminder emails** (update 5): every morning around 9 AM Central, members who haven't reported a payment get an email 2 days before, on the due date, and 1 and 3 days late; organizers get a list of late members. Organizers and receivers get an email when a payment is reported, and receivers when their pot is complete. Members can turn emails off in Profile or with the link in each email. Joining or creating a circle needs payment details.
 - **Live updates:** the dashboard refreshes when someone pays.
 
 ## Setup: about 30 minutes, all free
@@ -35,7 +36,7 @@ You need three free accounts: **Supabase** (database and sign-in), **GitHub** (s
 2. Click **New project**. Name it `osusu`, choose a strong database password (save it somewhere), pick the region closest to you (for example East US), and create the project.
 3. When the project is ready, open **SQL Editor** in the left menu, then **New query**.
 4. Open `supabase/schema.sql` from this folder, copy all of it, paste it in, and click **Run**. You should see "Success".
-   Then do the same with `supabase/update-1.sql`, `supabase/update-2.sql`, `supabase/update-3.sql` and `supabase/update-4.sql`, in that order, each in a new query.
+   Then do the same with `supabase/update-1.sql`, `supabase/update-2.sql`, `supabase/update-3.sql`, `supabase/update-4.sql` and `supabase/update-5.sql`, in that order, each in a new query.
 5. Go to **Project Settings → API** (or **Data API**). Copy two values:
    - **Project URL**, for example `https://abcd1234.supabase.co`
    - the **anon / public** key (a long string)
@@ -96,3 +97,17 @@ The database rules in `supabase/schema.sql` enforce these limits, so a modified 
 - Only that round's receiver or the organizer can confirm a payment or mark someone paid.
 - Only the organizer can change the payout order, and only before the circle starts.
 - A circle can't take more members than its size or new members once it starts.
+
+## Reminder emails: Vercel settings
+
+The `api/` folder holds three small server functions (daily reminders, instant alerts, unsubscribe). They need these
+Environment Variables in Vercel (Settings -> Environment Variables, type **Secret**, Production):
+
+| Name | Value |
+|---|---|
+| `SUPABASE_SECRET_KEY` | Supabase -> Project Settings -> API Keys -> secret key (`sb_secret_...`). Server only: never in the app or GitHub. |
+| `RESEND_API_KEY` | A Resend API key with Sending access to osusumadam.com |
+| `CRON_SECRET` | Any long random text. Vercel uses it to call the daily job; it also signs unsubscribe links. |
+
+`VITE_SUPABASE_URL` (already set) is reused as the Supabase address. The daily schedule is in `vercel.json`
+(`0 15 * * *` = 15:00 UTC, about 9 AM Central). Test from Admin -> Overview -> Reminder emails.

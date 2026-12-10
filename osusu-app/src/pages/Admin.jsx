@@ -85,7 +85,64 @@ function Overview() {
         <Stat label="Blocked accounts" value={data.blocked} />
       </div>
       <div className="muted small">Money figures are records of payments members made to each other. Osusu never holds any of it.</div>
+      <Health />
+      <Reminders />
     </div>
+  );
+}
+
+const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+
+function Health() {
+  const { data, error } = useRpc('admin_health');
+  if (error) return <ErrorNote text={/admin_health/.test(error) ? 'Run update-5.sql in Supabase to see these numbers.' : error} />;
+  if (!data) return null;
+  return (
+    <>
+      <h3 className="h3 section">Health</h3>
+      <div className="stat-grid">
+        <Stat label="Activation" value={pct(data.in_circle, data.users)} note={`${data.in_circle} of ${data.users} users are in a circle`} />
+        <Stat label="On-time payments" value={pct(data.on_time, data.payments)} note={`${data.on_time} of ${data.payments} reported by the due date`} />
+        <Stat label="Circles completed" value={pct(data.fully_paid_out, data.finished)} note={`${data.fully_paid_out} of ${data.finished} finished circles paid out every pot`} />
+        <Stat label="Emails sent" value={data.emails} note={`+${data.emails_7d} this week`} />
+      </div>
+    </>
+  );
+}
+
+// Calls the reminder job with the admin's own sign-in.
+async function callReminders(query) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(`/api/reminders?${query}`, { headers: { Authorization: `Bearer ${data.session?.access_token}` } });
+  const text = await res.text();
+  let body; try { body = JSON.parse(text); } catch { body = { error: res.status === 404 ? 'Reminder function not found. Upload the update-5 files to GitHub.' : text.slice(0, 200) }; }
+  if (!res.ok || body.error) throw new Error(body.error || `Error ${res.status}`);
+  return body;
+}
+
+function Reminders() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+  async function run(query, describe) {
+    setBusy(true); setMsg(''); setError('');
+    try { setMsg(describe(await callReminders(query))); } catch (e) { setError(e.message); }
+    setBusy(false);
+  }
+  return (
+    <>
+      <h3 className="h3 section">Reminder emails</h3>
+      <div className="muted small">Reminders go out by themselves every morning around 9 AM Central: 2 days before a due date, on the day, and 1 and 3 days late. Organizers get a list of late members.</div>
+      <div className="admin-actions">
+        <button className="btn outline" disabled={busy} onClick={() => run('test=1', (r) => r.message)}>Send me a test email</button>
+        <button className="btn outline" disabled={busy} onClick={() => run('dry=1', (r) => r.planned
+          ? `Today (${r.today}) would send ${r.planned} email${r.planned > 1 ? 's' : ''}:\n` + r.preview.map((p) => `• ${p.kind} → ${p.to} (${p.circle}, round ${p.round})`).join('\n')
+          : `Nothing to send today (${r.today}).`)}>Preview today's reminders</button>
+        <button className="btn primary" disabled={busy} onClick={() => { if (window.confirm("Send today's reminders now? Anything already sent today is skipped.")) run('', (r) => `Sent ${r.sent}, skipped ${r.skipped} already sent${r.failed ? `, ${r.failed} failed: ${r.errors.join('; ')}` : ''}.`); }}>Send today's reminders now</button>
+      </div>
+      {msg ? <div className="info admin-result" role="status">{msg}</div> : null}
+      <ErrorNote text={error} />
+    </>
   );
 }
 
